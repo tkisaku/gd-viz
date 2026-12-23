@@ -1,0 +1,14 @@
+{
+  "tasks": {
+    "test": "deno test --allow-read core/",
+    "check": "deno check cli/ core/",
+    "cli": "deno run --allow-read --allow-write cli/main.ts",
+    "compile": "deno compile --allow-read --allow-write --output ft_linear_regression cli/main.ts"
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1",
+    "@std/cli": "jsr:@std/cli@^1",
+    "@std/streams": "jsr:@std/streams@^1"
+  },
+  "exclude": ["web/"]
+}
