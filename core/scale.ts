@@ -1,17 +1,34 @@
 import type { Params, Scale } from "./types.ts";
 
 export function fitScale(values: number[]): Scale {
-  throw new Error("TODO: fitScale");
+  // Math.min(...values) overflows the call stack on large arrays
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of values) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  const range = max - min;
+  if (!Number.isFinite(range) || range === 0) {
+    throw new Error("cannot normalize: need at least two distinct values");
+  }
+  return { min, range };
 }
 
 export function normalize(values: number[], scale: Scale): number[] {
-  throw new Error("TODO: normalize");
+  return values.map((v) => (v - scale.min) / scale.range);
 }
 
 /**
  * Params learned on normalized mileage -> params usable on raw mileage.
- * See the derivation in ft_linear_regression/train.py.
+ *
+ *   price = nBias + nWeight * (mileage - min) / range
+ *         = (nBias - nWeight * min / range) + (nWeight / range) * mileage
+ *           \___________ bias ____________/   \____ weight ___/
  */
 export function denormalizeParams(params: Params, scale: Scale): Params {
-  throw new Error("TODO: denormalizeParams");
+  return {
+    bias: params.bias - params.weight * scale.min / scale.range,
+    weight: params.weight / scale.range,
+  };
 }

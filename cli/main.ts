@@ -1,6 +1,11 @@
 import { parseArgs } from "@std/cli/parse-args";
 import { TextLineStream } from "@std/streams/text-line-stream";
-import { estimatePrice, type Params, parseDataset, train } from "../core/mod.ts";
+import {
+  estimatePrice,
+  type Params,
+  parseDataset,
+  train,
+} from "../core/mod.ts";
 
 const USAGE = `usage: ft_linear_regression <command> [options]
 
@@ -16,7 +21,9 @@ class UsageError extends Error {}
 
 function rejectUnknown(arg: string): boolean {
   if (!arg.startsWith("-")) return true;
-  const hint = /^-\d/.test(arg) ? ` (use "-- ${arg}" for a negative number)` : "";
+  const hint = /^-\d/.test(arg)
+    ? ` (use "-- ${arg}" for a negative number)`
+    : "";
   throw new UsageError(`unknown option: ${arg}${hint}`);
 }
 
@@ -61,7 +68,12 @@ async function loadParams(path: string): Promise<Params> {
 async function runTrain(args: string[]): Promise<void> {
   const flags = parseArgs(args, {
     string: ["data", "out", "lr", "steps"],
-    default: { data: "data.csv", out: DEFAULT_PARAMS_PATH, lr: "0.1", steps: "2000" },
+    default: {
+      data: "data.csv",
+      out: DEFAULT_PARAMS_PATH,
+      lr: "0.1",
+      steps: "2000",
+    },
     unknown: rejectUnknown,
   });
   const learningRate = parseNumberFlag("lr", flags.lr);
@@ -107,7 +119,9 @@ async function runPredict(args: string[]): Promise<void> {
     unknown: rejectUnknown,
   });
   const [arg, ...extra] = flags._.map(String);
-  if (extra.length > 0) throw new UsageError(`too many arguments: ${extra.join(" ")}`);
+  if (extra.length > 0) {
+    throw new UsageError(`too many arguments: ${extra.join(" ")}`);
+  }
   const mileage = arg === undefined ? await promptMileage() : parseMileage(arg);
   const params = await loadParams(flags.params);
   console.log(estimatePrice(mileage, params));

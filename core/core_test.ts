@@ -32,8 +32,16 @@ Deno.test("fitScale / normalize", () => {
 });
 
 Deno.test("cost", () => {
-  assertAlmostEquals(cost({ bias: 0, weight: 0 }, x, y), 20880519.2916667, 1e-3);
-  assertAlmostEquals(cost({ bias: 1000, weight: -2000 }, x, y), 18734844.6296648, 1e-3);
+  assertAlmostEquals(
+    cost({ bias: 0, weight: 0 }, x, y),
+    20880519.2916667,
+    1e-3,
+  );
+  assertAlmostEquals(
+    cost({ bias: 1000, weight: -2000 }, x, y),
+    18734844.6296648,
+    1e-3,
+  );
 });
 
 Deno.test("gradient", () => {
@@ -49,7 +57,10 @@ Deno.test("step", () => {
 });
 
 Deno.test("denormalizeParams", () => {
-  const p = denormalizeParams({ bias: 8008.439832646826, weight: -4656.591444722161 }, scale);
+  const p = denormalizeParams({
+    bias: 8008.439832646826,
+    weight: -4656.591444722161,
+  }, scale);
   assertAlmostEquals(p.bias, 8499.599649933218, 1e-6);
   assertAlmostEquals(p.weight, -0.021448963591702307, 1e-12);
 });
