@@ -1,0 +1,36 @@
+# core/ and cli/ are Deno, web/ is Node (SvelteKit). Both are TypeScript, so each
+# server only starts when its own config file sits at the LSP root:
+#   repo root (deno.json)      -> deno lsp
+#   web/      (tsconfig.json)  -> typescript-language-server, svelteserver
+# web/ is pinned as an LSP root in .helix/config.toml.
+
+[language-server.deno-lsp]
+command = "deno"
+args = ["lsp"]
+required-root-patterns = ["deno.json"]
+config.deno = { enable = true, lint = true }
+
+[language-server.typescript-language-server]
+command = "typescript-language-server"
+args = ["--stdio"]
+required-root-patterns = ["tsconfig.json"]
+
+[language-server.svelteserver]
+command = "svelteserver"
+args = ["--stdio"]
+required-root-patterns = ["tsconfig.json"]
+
+[[language]]
+name = "typescript"
+roots = ["deno.json", "tsconfig.json"]
+language-servers = ["deno-lsp", "typescript-language-server"]
+
+[[language]]
+name = "javascript"
+roots = ["deno.json", "tsconfig.json"]
+language-servers = ["deno-lsp", "typescript-language-server"]
+
+[[language]]
+name = "svelte"
+roots = ["tsconfig.json"]
+language-servers = ["svelteserver"]

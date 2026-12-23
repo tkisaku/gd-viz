@@ -22,6 +22,8 @@
           packages = [
             pkgs.deno
             pkgs.nodejs
+            pkgs.typescript-language-server
+            pkgs.svelte-language-server
           ];
         };
       });

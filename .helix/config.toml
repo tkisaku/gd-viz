@@ -1,0 +1,3 @@
+[editor]
+# Files under web/ get web/ as their LSP root instead of the repo root
+workspace-lsp-roots = ["web"]
