@@ -7,7 +7,8 @@
 
 	const links = [
 		{ href: '/', label: 'ビジュアライザ' },
-		{ href: '/learn', label: '勾配降下法とは' }
+		{ href: '/learn', label: '勾配降下法とは' },
+		{ href: '/cli', label: 'CLI' }
 	];
 </script>
 

@@ -29,6 +29,16 @@ deno task compile                     # -> ./ft_linear_regression
 ./ft_linear_regression predict        # asks for the mileage
 ```
 
+### Release
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which compiles the CLI for Linux, macOS and
+Windows (x86_64 and arm64) and attaches the binaries to a GitHub Release. The `/cli` page links to
+the latest release's assets.
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
 ## Web
 
 ```sh

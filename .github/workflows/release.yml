@@ -1,0 +1,41 @@
+# Pushing a v* tag compiles the CLI for every platform and attaches the binaries to a GitHub
+# Release. The /cli page links to releases/latest/download/<asset>, so asset names must stay stable.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno task test
+      # deno compile cross-compiles, so one Linux runner builds every target
+      - name: Compile
+        run: |
+          mkdir dist
+          for target in \
+            x86_64-unknown-linux-gnu \
+            aarch64-unknown-linux-gnu \
+            x86_64-apple-darwin \
+            aarch64-apple-darwin \
+            x86_64-pc-windows-msvc
+          do
+            ext=""
+            [[ $target == *windows* ]] && ext=".exe"
+            deno compile --allow-read --allow-write --target "$target" \
+              --output "dist/ft_linear_regression-$target$ext" cli/main.ts
+          done
+          cp data/data.csv dist/
+      - name: Publish release
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
