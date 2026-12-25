@@ -3,6 +3,8 @@
 Linear regression by gradient descent, as a CLI and as an interactive 3D view of the cost surface.
 Both run the same logic in `core/`.
 
+https://gd-viz.tkisaku.me — CLI binaries are on the [CLI page](https://gd-viz.tkisaku.me/cli).
+
 ```
 core/   pure TypeScript, no dependencies — the model, training, normalization
 cli/    Deno CLI, compiled to the `ft_linear_regression` binary
@@ -50,8 +52,9 @@ npm run dev
 The explanation page (`/learn`) is written in Markdown at `web/src/lib/content/learn.md`.
 Math uses KaTeX: a ` ```math ` fence for display math, `` $`...`$ `` for inline math.
 
-### Deploy to Vercel
+### Deploy
 
-Import the repository and set **Root Directory** to `web`. The framework (SvelteKit) is detected
-automatically. `web/` depends on `../core`, so keep "Include files outside the root directory" enabled
-(the default).
+Hosted on Vercel at https://gd-viz.tkisaku.me; every push to `main` deploys to production. The
+Vercel project uses `web` as its **Root Directory**, and since `web/` depends on `../core`, "Include
+files outside the root directory" stays enabled (the default). The domain is a CNAME on Cloudflare
+(DNS only) pointing at Vercel.
