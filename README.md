@@ -37,6 +37,9 @@ npm install      # links ../core as the `core` package
 npm run dev
 ```
 
+The explanation page (`/learn`) is written in Markdown at `web/src/lib/content/learn.md`.
+Math uses KaTeX: a ` ```math ` fence for display math, `` $`...`$ `` for inline math.
+
 ### Deploy to Vercel
 
 Import the repository and set **Root Directory** to `web`. The framework (SvelteKit) is detected

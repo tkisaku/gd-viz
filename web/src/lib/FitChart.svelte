@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { estimatePrice, type Dataset, type Params } from 'core';
 
-	let { data, params }: { data: Dataset; params: Params } = $props();
+	// Without params only the scatter plot is drawn
+	let { data, params }: { data: Dataset; params?: Params } = $props();
 
 	const W = 320;
 	const H = 190;
@@ -13,6 +14,7 @@
 	const sy = (price: number) => H - PAD.b - (price / PRICE_MAX) * (H - PAD.t - PAD.b);
 
 	const line = $derived.by(() => {
+		if (!params) return null;
 		const y0 = estimatePrice(0, params);
 		const y1 = estimatePrice(KM_MAX, params);
 		return { y0: sy(y0), y1: sy(y1) };
@@ -38,7 +40,9 @@
 	{#each data.mileage as km, i (i)}
 		<circle class="dot" cx={sx(km)} cy={sy(data.price[i])} r="3" />
 	{/each}
-	<line class="fit" clip-path="url(#plot)" x1={sx(0)} y1={line.y0} x2={sx(KM_MAX)} y2={line.y1} />
+	{#if line}
+		<line class="fit" clip-path="url(#plot)" x1={sx(0)} y1={line.y0} x2={sx(KM_MAX)} y2={line.y1} />
+	{/if}
 </svg>
 
 <style>

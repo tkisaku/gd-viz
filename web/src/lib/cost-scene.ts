@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { Params } from 'core';
+import { ViewCube, type View } from './view-cube.ts';
+
+export type { View };
 
 /** Square region of (bias, weight) space shown on screen, in normalized units. */
 export type Domain = {
@@ -13,11 +16,29 @@ export type Domain = {
 
 type CostFn = (p: Params) => number;
 
+export type SceneOptions = {
+	labels?: { bias: string; weight: string; cost: string };
+	/** Wheel zoom; off when the scene sits inside a scrolling page. */
+	zoom?: boolean;
+	/** Corner cube for snapping the camera to a side or the top. */
+	viewCube?: boolean;
+	/** Cross sections of the surface through the ball, one along each axis. */
+	slices?: boolean;
+};
+
 const SIZE = 5; // half width of the surface in world units
 const HEIGHT = 3.2; // world height of jMax
 const GRID = 140; // surface resolution
 const LEVELS = 14; // contour lines
 const MAX_TRAIL = 20_000;
+
+const FOV = 38;
+// Side and top views use a narrow lens from far away, so they read almost like a flat 2D graph
+const FLAT_FOV = 8;
+const HOME = { position: new THREE.Vector3(11, 10, 15), target: new THREE.Vector3(0, 0.8, 0) };
+const TWEEN_MS = 700;
+
+type CameraState = { offset: THREE.Spherical; target: THREE.Vector3; fov: number };
 
 // low cost -> high cost
 const RAMP = ['#0b3d5c', '#127a8a', '#3fb58f', '#c9d66b', '#f2a65a', '#e0605e'].map(
@@ -33,11 +54,13 @@ function rampColor(t: number, out: THREE.Color): THREE.Color {
 export class CostScene {
 	onPick: ((p: Params) => void) | null = null;
 	onFrame: (() => void) | null = null;
+	/** The named view the camera is in, or null once the user drags away from it. */
+	onView: ((view: View | null) => void) | null = null;
 
 	private renderer: THREE.WebGLRenderer;
 	private labels: CSS2DRenderer;
 	private scene = new THREE.Scene();
-	private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+	private camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 500);
 	private controls: OrbitControls;
 	private surface: THREE.Mesh;
 	private ball: THREE.Mesh;
@@ -48,11 +71,17 @@ export class CostScene {
 	private resizeObserver: ResizeObserver;
 	private frame = 0;
 	private down: { x: number; y: number } | null = null;
+	private view: View | null = '3d';
+	private tween: { from: CameraState; to: CameraState; start: number } | null = null;
+	private cube: ViewCube | null = null;
+	private slices: { b: THREE.Line; w: THREE.Line } | null = null;
+	private focus: Params | null = null; // where the ball sits, for the slices
 
 	constructor(
 		private container: HTMLElement,
 		private cost: CostFn,
-		private domain: Domain
+		private domain: Domain,
+		private options: SceneOptions = {}
 	) {
 		this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -62,13 +91,23 @@ export class CostScene {
 		this.labels.domElement.className = 'scene-labels';
 		container.appendChild(this.labels.domElement);
 
-		this.camera.position.set(11, 10, 15);
+		this.camera.position.copy(HOME.position);
 		this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-		this.controls.target.set(0, 0.8, 0);
+		this.controls.target.copy(HOME.target);
 		this.controls.enableDamping = true;
 		this.controls.maxPolarAngle = Math.PI * 0.49;
 		this.controls.minDistance = 4;
 		this.controls.maxDistance = 40;
+		this.controls.enableZoom = options.zoom ?? true;
+		// Dragging cancels any camera animation and leaves the named view
+		this.controls.addEventListener('start', () => {
+			this.tween = null;
+			if (this.view === null) return;
+			this.view = null;
+			this.updateSlices();
+			this.onView?.(null);
+		});
+		if (options.viewCube) this.cube = new ViewCube(container, (v) => this.setView(v));
 
 		this.scene.add(new THREE.HemisphereLight('#dfe8ff', '#1a1f2a', 1.6));
 		const sun = new THREE.DirectionalLight('#ffffff', 1.4);
@@ -102,6 +141,24 @@ export class CostScene {
 		);
 		this.arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, '#ff8fa3', 0.22, 0.14);
 		this.scene.add(this.ball, this.start, this.arrow);
+
+		if (options.slices) {
+			const slice = () => {
+				const line = new THREE.Line(
+					new THREE.BufferGeometry().setAttribute(
+						'position',
+						new THREE.BufferAttribute(new Float32Array((GRID + 1) * 3), 3)
+					),
+					// Drawn over the surface so a side view shows the whole curve
+					new THREE.LineBasicMaterial({ color: '#ffd166', transparent: true, depthTest: false })
+				);
+				line.renderOrder = 1;
+				line.frustumCulled = false;
+				return line;
+			};
+			this.slices = { b: slice(), w: slice() };
+			this.scene.add(this.slices.b, this.slices.w);
+		}
 
 		const el = this.renderer.domElement;
 		el.addEventListener('pointerdown', this.handleDown);
@@ -143,7 +200,8 @@ export class CostScene {
 			v.fromBufferAttribute(pos, i);
 			const j = this.cost(this.fromWorld(v));
 			pos.setY(i, (j / jMax) * HEIGHT);
-			rampColor(Math.sqrt((j - jMin) / (jMax - jMin)), c).toArray(colors, i * 3);
+			// jMin may be an estimate a little above the true minimum; sqrt of a negative is NaN
+			rampColor(Math.sqrt(Math.max(0, (j - jMin) / (jMax - jMin))), c).toArray(colors, i * 3);
 		}
 		geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 		geom.computeVertexNormals();
@@ -228,13 +286,14 @@ export class CostScene {
 			return obj;
 		};
 		const edge = SIZE + 0.15;
+		const names = this.options.labels ?? { bias: 'bias (θ₀)', weight: 'weight (θ₁)', cost: 'J' };
 		group.add(
 			line(new THREE.Vector3(-SIZE, 0, edge), new THREE.Vector3(SIZE, 0, edge)),
 			line(new THREE.Vector3(-edge, 0, SIZE), new THREE.Vector3(-edge, 0, -SIZE)),
 			line(new THREE.Vector3(-edge, 0, edge), new THREE.Vector3(-edge, HEIGHT, edge)),
-			label('bias (θ₀) →', new THREE.Vector3(0, 0, edge + 0.55)),
-			label('weight (θ₁) →', new THREE.Vector3(-edge - 0.6, 0, 0)),
-			label('J', new THREE.Vector3(-edge, HEIGHT + 0.3, edge), 'axis-j')
+			label(`${names.bias} →`, new THREE.Vector3(0, 0, edge + 0.55)),
+			label(`${names.weight} →`, new THREE.Vector3(-edge - 0.6, 0, 0)),
+			label(names.cost, new THREE.Vector3(-edge, HEIGHT + 0.3, edge), 'axis-j')
 		);
 		return group;
 	}
@@ -257,6 +316,7 @@ export class CostScene {
 			drawn = i + 1;
 			if (!inView(v)) break;
 			head = v;
+			this.focus = path[offset + i];
 		}
 		trail.needsUpdate = shadow.needsUpdate = true;
 		this.trail.geometry.setDrawRange(0, drawn);
@@ -272,6 +332,91 @@ export class CostScene {
 		if (g && this.arrow.visible) {
 			this.arrow.position.copy(this.ball.position);
 			this.arrow.setDirection(g.normalize());
+		}
+		this.updateSlices();
+	}
+
+	/** Animates the camera to a side (b or w against the cost), the top, or back to the default 3D angle. */
+	setView(view: View): void {
+		const target = new THREE.Vector3();
+		const offset = new THREE.Spherical();
+		let fov = FOV;
+		if (view === '3d') {
+			target.copy(HOME.target);
+			offset.setFromVector3(HOME.position.clone().sub(HOME.target));
+		} else {
+			fov = FLAT_FOV;
+			const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+			const aspect = this.camera.aspect;
+			const halfWidth = SIZE + 1.2; // room for the axis labels
+			if (view === 'top') {
+				// A hair off vertical keeps OrbitControls' up vector well defined; weight then points up the screen
+				offset.set(Math.max(halfWidth / tan, halfWidth / (tan * aspect)), 1e-4, 0);
+			} else {
+				target.set(0, HEIGHT / 2, 0);
+				const radius = Math.max(halfWidth / (tan * aspect), (HEIGHT / 2 + 0.8) / tan);
+				// theta 0 looks from +z (bias runs left to right), π/2 from +x (weight runs left to right)
+				offset.set(radius, Math.PI / 2, view === 'b' ? 0 : Math.PI / 2);
+			}
+		}
+		this.controls.maxPolarAngle = Math.PI / 2;
+		this.controls.maxDistance = Math.max(40, offset.radius * 1.5);
+		this.tween = {
+			from: {
+				offset: new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target)),
+				target: this.controls.target.clone(),
+				fov: this.camera.fov
+			},
+			to: { offset, target, fov },
+			start: performance.now()
+		};
+		this.view = view;
+		this.updateSlices();
+		this.onView?.(view);
+	}
+
+	private stepTween(): void {
+		if (!this.tween) return;
+		const { from, to, start } = this.tween;
+		const k = Math.min(1, (performance.now() - start) / TWEEN_MS);
+		const t = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+		const lerp = (a: number, b: number) => a + (b - a) * t;
+		// Go the short way around
+		const turn = THREE.MathUtils.euclideanModulo(to.offset.theta - from.offset.theta + Math.PI, Math.PI * 2) - Math.PI;
+		const offset = new THREE.Spherical(
+			lerp(from.offset.radius, to.offset.radius),
+			lerp(from.offset.phi, to.offset.phi),
+			from.offset.theta + turn * t
+		);
+		this.controls.target.lerpVectors(from.target, to.target, t);
+		this.camera.position.setFromSpherical(offset).add(this.controls.target);
+		this.camera.fov = lerp(from.fov, to.fov);
+		this.camera.updateProjectionMatrix();
+		this.camera.lookAt(this.controls.target);
+		if (k === 1) this.tween = null;
+	}
+
+	/** Redraws the cross sections through the ball; a side view keeps only the one it faces. */
+	private updateSlices(): void {
+		if (!this.slices) return;
+		const focus = this.focus;
+		const { center, half } = this.domain;
+		const fill = (line: THREE.Line, at: (s: number) => Params) => {
+			const pos = line.geometry.attributes.position as THREE.BufferAttribute;
+			for (let k = 0; k <= GRID; k++) {
+				const v = this.toWorld(at((k / GRID) * 2 - 1));
+				pos.setXYZ(k, v.x, v.y, v.z);
+			}
+			pos.needsUpdate = true;
+		};
+		if (focus) {
+			fill(this.slices.b, (s) => ({ bias: center.bias + s * half, weight: focus.weight }));
+			fill(this.slices.w, (s) => ({ bias: focus.bias, weight: center.weight + s * half }));
+		}
+		const flat = this.view === 'b' || this.view === 'w';
+		for (const [axis, line] of Object.entries(this.slices)) {
+			line.visible = !!focus && (!flat || this.view === axis);
+			(line.material as THREE.LineBasicMaterial).opacity = flat ? 1 : 0.6;
 		}
 	}
 
@@ -306,13 +451,16 @@ export class CostScene {
 	private loop = () => {
 		this.frame = requestAnimationFrame(this.loop);
 		this.onFrame?.();
-		this.controls.update();
+		if (this.tween) this.stepTween();
+		else this.controls.update();
 		this.renderer.render(this.scene, this.camera);
 		this.labels.render(this.scene, this.camera);
+		this.cube?.sync(this.camera, this.controls.target);
 	};
 
 	dispose(): void {
 		cancelAnimationFrame(this.frame);
+		this.cube?.dispose();
 		this.resizeObserver.disconnect();
 		this.controls.dispose();
 		this.renderer.dispose();

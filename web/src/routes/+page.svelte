@@ -127,6 +127,14 @@
 		playing = !playing;
 	}
 
+	/** Links from the explanation page: /?lr=1.8&play */
+	function applyQuery() {
+		const query = new URLSearchParams(location.search);
+		const lr = Number(query.get('lr'));
+		if (Number.isFinite(lr) && lr >= LR_MIN && lr <= LR_MAX) learningRate = lr;
+		if (query.has('play')) playing = true;
+	}
+
 	onMount(() => {
 		domain = setup();
 		if (!domain) return;
@@ -139,6 +147,7 @@
 		scene.onPick = (p) => reset(p);
 		ready = true;
 		reset({ bias: 0, weight: 0 });
+		applyQuery();
 		return () => scene?.dispose();
 	});
 
@@ -158,10 +167,6 @@
 
 <div class="app">
 	<div class="stage" bind:this={container}>
-		<header>
-			<h1>勾配降下法</h1>
-			<p>コスト J(θ₀, θ₁) の谷を、パラメータが転がり落ちていく様子</p>
-		</header>
 		<p class="hint">ドラッグで回転 ・ ホイールでズーム ・ 曲面をクリックで開始点を変更</p>
 	</div>
 
@@ -248,25 +253,6 @@
 </div>
 
 <style>
-	:global(:root) {
-		--bg: #0c0f14;
-		--panel: #141921;
-		--line: #232a35;
-		--grid: #222a35;
-		--text: #e6ebf2;
-		--muted: #8592a3;
-		--accent: #ffd166;
-		--data: #7cc4ff;
-		--warn: #ff8fa3;
-		color-scheme: dark;
-	}
-	:global(body) {
-		margin: 0;
-		background: var(--bg);
-		color: var(--text);
-		font-family: 'Inter', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
-		font-size: 14px;
-	}
 	:global(.scene-labels) {
 		position: absolute;
 		inset: 0;
@@ -285,7 +271,7 @@
 	.app {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 360px;
-		height: 100dvh;
+		height: calc(100dvh - var(--header-h));
 	}
 	.stage {
 		position: relative;
@@ -295,22 +281,6 @@
 	.stage :global(canvas) {
 		display: block;
 		cursor: crosshair;
-	}
-	header {
-		position: absolute;
-		top: 20px;
-		left: 24px;
-		pointer-events: none;
-		z-index: 1;
-	}
-	h1 {
-		margin: 0;
-		font-size: 22px;
-		letter-spacing: 0.02em;
-	}
-	header p {
-		margin: 4px 0 0;
-		color: var(--muted);
 	}
 	.hint {
 		position: absolute;
@@ -451,7 +421,6 @@
 			border-top: 1px solid var(--line);
 			padding: 8px 16px 24px;
 		}
-		header,
 		.hint {
 			left: 16px;
 		}
