@@ -78,6 +78,20 @@ y軸も同様。
 
 最後に赤い棒の数が大体最小に見えたら学習修了です　
 
+## 雑に数式ボン！
+
+```math
+\begin{aligned}
+\text{error}_i   &= \text{estimatePrice}(\text{mileage}_i, \text{bias}, \text{weight}) - \text{price}_i \\
+\text{loss}_i    &= \text{error}_i^2 \\
+\text{total-loss} &= \sum_{i=0}^{m-1} \text{loss}_i \\
+\text{MSE}       &= \frac{\text{total-loss}}{m} \\
+J                &= \frac{\text{MSE}}{2} \\[8pt]
+\frac{\partial J}{\partial \text{weight}} &= \frac{1}{m} \sum_{i=0}^{m-1} \text{error}_i \cdot \text{mileage}_i \\
+\frac{\partial J}{\partial \text{bias}}   &= \frac{1}{m} \sum_{i=0}^{m-1} \text{error}_i
+\end{aligned}
+```
+
 ## 勾配降下法とは簡単に言うと？
 
 ## その他
